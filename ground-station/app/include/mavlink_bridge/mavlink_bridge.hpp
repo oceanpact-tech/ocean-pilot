@@ -52,7 +52,6 @@
 #include "mavlink_bridge/manual_control_handler.hpp"
 #include "mavlink_bridge/telemetry_publisher.hpp"
 #include "mavlink_bridge/maneuver_runner.hpp"
-#include "mavlink_bridge/actuators/gimbal_manager.hpp"
 
 // Parameter definitions
 #include "mavlink_bridge/params/px4_params.hpp"
