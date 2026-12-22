@@ -232,6 +232,11 @@ private:
     std::chrono::steady_clock::time_point last_gimbal_cmd_time_{};
     bool is_gimbal_moving_ = false;
     static constexpr auto GIMBAL_WATCHDOG_TIMEOUT = std::chrono::milliseconds(100);
+    /// QGC joystick buttons resend the rate every 500 ms while held and send 0 on release;
+    /// this only stops the gimbal if the release message is lost.
+    static constexpr auto GIMBAL_RATE_WATCHDOG_TIMEOUT = std::chrono::milliseconds(1200);
+    static constexpr float GIMBAL_MAX_RATE_DEG_S = 20.0f;
+    std::chrono::milliseconds gimbal_watchdog_timeout_ = GIMBAL_WATCHDOG_TIMEOUT;
 
     /// @brief Checks if gimbal commands have timed out to stop movement.
     void check_gimbal_watchdog();
@@ -256,6 +261,9 @@ private:
      * @return false if the message was consumed, true to let MAVSDK process it.
      */
     bool on_command_long_incoming_message(const mavsdk::Mavsdk::MavlinkMessage& msg);
+
+    /// @brief Handles GIMBAL_MANAGER_SET_ATTITUDE rate commands (QGC joystick Gimbal Up/Down/Left/Right).
+    bool on_gimbal_set_attitude_incoming_message(const mavsdk::Mavsdk::MavlinkMessage& msg);
 
     /**
      * @brief Handles incoming flight mode change requests from the Ground Station.

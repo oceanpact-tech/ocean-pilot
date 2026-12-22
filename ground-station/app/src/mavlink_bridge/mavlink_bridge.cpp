@@ -15,6 +15,7 @@
 
 /* Includes ------------------------------------------------------------------*/
 
+#include <algorithm>
 #include "mavlink_bridge/mavlink_bridge.hpp"
 
 #include <cmath>
@@ -381,6 +382,9 @@ bool MavlinkBridge::on_incoming_message(MavlinkMessage msg)
     if (msg.message_name == "COMMAND_LONG")
         return this->on_command_long_incoming_message(msg);
 
+    if (msg.message_name == "GIMBAL_MANAGER_SET_ATTITUDE")
+        return this->on_gimbal_set_attitude_incoming_message(msg);
+
     return true; // Pass any other message.
 }
 
@@ -489,8 +493,9 @@ bool MavlinkBridge::on_command_long_incoming_message(const MavlinkMessage& msg)
             this->dji_.set_gimbal_speed(0.0f, pitch_rate, yaw_rate);
         }
         
-        // Update watchdog timer and flag
+        // Update watchdog timer and flag (click & drag resends continuously: short timeout)
         this->last_gimbal_cmd_time_ = std::chrono::steady_clock::now();
+        this->gimbal_watchdog_timeout_ = GIMBAL_WATCHDOG_TIMEOUT;
         this->is_gimbal_moving_ = true;
 
         // Send ACK to GCS
@@ -502,6 +507,52 @@ bool MavlinkBridge::on_command_long_incoming_message(const MavlinkMessage& msg)
     }
 
     return true; // Forward any other command to autopilot.
+}
+
+// QGC joystick buttons "Gimbal Up/Down/Left/Right" do not use COMMAND_LONG: they send
+// GIMBAL_MANAGER_SET_ATTITUDE with a NaN quaternion and rates in rad/s (angular_velocity_y = pitch,
+// angular_velocity_z = yaw; up and right are positive), resent every 500 ms while the button is
+// held and with rate 0 on release. The rate magnitude is the QGC gimbal setting for joystick buttons.
+bool MavlinkBridge::on_gimbal_set_attitude_incoming_message(const MavlinkMessage& msg)
+{
+    constexpr float RAD_TO_DEG = 57.29578f;
+
+    auto rate_deg_s = [&](const char* key) -> float {
+        auto v = extract_json_value(msg.fields_json, key);
+        if (!v || v.value() == "null")
+            return 0.0f;
+        try {
+            const float r = std::stof(v.value()) * RAD_TO_DEG;
+            if (!std::isfinite(r))
+                return 0.0f;
+            return std::clamp(r, -GIMBAL_MAX_RATE_DEG_S, GIMBAL_MAX_RATE_DEG_S);
+        } catch (...) {
+            return 0.0f;
+        }
+    };
+
+    const float pitch_rate = rate_deg_s("angular_velocity_y");
+    const float yaw_rate   = rate_deg_s("angular_velocity_z");
+
+    if (pitch_rate == 0.0f && yaw_rate == 0.0f)
+    {
+        if (this->is_gimbal_moving_)
+        {
+            std::cout << "[GIMBAL] joystick: stop\n";
+            this->dji_.set_gimbal_stop();
+            this->is_gimbal_moving_ = false;
+        }
+        return false; // Consumed, do not forward to autopilot.
+    }
+
+    if (!this->is_gimbal_moving_)
+        std::cout << "[GIMBAL] joystick: pitch " << pitch_rate << " deg/s, yaw " << yaw_rate << " deg/s\n";
+
+    this->dji_.set_gimbal_speed(0.0f, pitch_rate, yaw_rate);
+    this->last_gimbal_cmd_time_   = std::chrono::steady_clock::now();
+    this->gimbal_watchdog_timeout_ = GIMBAL_RATE_WATCHDOG_TIMEOUT;
+    this->is_gimbal_moving_       = true;
+    return false; // Consumed, do not forward to autopilot.
 }
 
 void MavlinkBridge::on_flight_mode_change(FlightMode mode)
@@ -576,7 +627,7 @@ void MavlinkBridge::check_gimbal_watchdog()
 
     auto now = std::chrono::steady_clock::now();
     
-    if ((now - this->last_gimbal_cmd_time_) > GIMBAL_WATCHDOG_TIMEOUT) 
+    if ((now - this->last_gimbal_cmd_time_) > this->gimbal_watchdog_timeout_) 
     {
         // std::cout << "[GIMBAL WATCHDOG] Timeout! Stopping gimbal.\n"; // DEBUG
         this->dji_.set_gimbal_stop(); 
