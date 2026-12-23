@@ -20,6 +20,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <string>
 
 // DJI
 #include "dji_interface/dji_interface.hpp"
@@ -132,4 +133,13 @@ private:
 
     std::chrono::steady_clock::time_point last_enable_attempt_; ///< Timestamp of last enableVirtualStick HTTP call.
     std::chrono::steady_clock::time_point last_stick_send_;     ///< Timestamp of last stick payload dispatch (20 Hz).
+
+    // MANUAL_CONTROL diagnostics: one line when the outcome changes, then a summary every second.
+    std::string stick_log_status_;                                   ///< Outcome of the last MANUAL_CONTROL frame.
+    std::chrono::steady_clock::time_point stick_log_since_{};        ///< Start of the current summary window.
+    unsigned stick_log_received_  = 0;                               ///< Frames received in the window.
+    unsigned stick_log_forwarded_ = 0;                               ///< Payloads sent to the DJI Virtual Stick in the window.
+
+    /// @brief Logs the outcome of one MANUAL_CONTROL frame (rate-limited, see above).
+    void log_stick_outcome(const std::string& status, bool forwarded);
 };

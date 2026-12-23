@@ -113,11 +113,21 @@ void ManualControlHandler::maintain_virtual_stick()
 bool ManualControlHandler::handle_manual_control_message(const mavsdk::Mavsdk::MavlinkMessage& msg)
 {
     if (!this->dji_.is_virtual_stick_enabled())
+    {
+        this->log_stick_outcome(
+            this->dji_.is_manual_override_active()
+                ? "DESCARTADA: Virtual Stick desligado (manual override ativo no RC DJI)"
+                : "DESCARTADA: Virtual Stick desligado (modo atual nao e Position, drone desarmado ou VS ainda ativando)",
+            false);
         return true;
+    }
 
     // Joystick frames (even neutral ones) must not cancel the commands of a running maneuver.
     if (!this->state_manager_.is_manual_input_allowed())
+    {
+        this->log_stick_outcome("DESCARTADA: manobra em andamento (takeoff/land/RTL/missao/reposition)", false);
         return true;
+    }
 
     auto lx_str = extract_json_value(msg.fields_json, "r"); // Yaw      (-1000 to 1000)
     auto ly_str = extract_json_value(msg.fields_json, "z"); // Throttle (0 to 1000)
@@ -148,16 +158,47 @@ bool ManualControlHandler::handle_manual_control_message(const mavsdk::Mavsdk::M
         auto now = std::chrono::steady_clock::now();
 
         // Send at 20 Hz (every 50ms)
+        bool sent = false;
         if (std::chrono::duration_cast<std::chrono::milliseconds>(now - this->last_stick_send_).count() >= 50)
         {
             this->dji_.send_stick(payload);
             this->last_stick_send_ = now;
+            sent = true;
         }
 
+        this->log_stick_outcome("REPASSADA ao Virtual Stick (VS ativo, sem manual override)", sent);
         return true;
     }
 
+    this->log_stick_outcome("DESCARTADA: mensagem sem os campos x/y/z/r", false);
     return false;
+}
+
+void ManualControlHandler::log_stick_outcome(const std::string& status, bool forwarded)
+{
+    const auto now = std::chrono::steady_clock::now();
+
+    if (status != this->stick_log_status_)
+    {
+        std::cout << "[MANUAL_CONTROL] " << status << '\n';
+        this->stick_log_status_    = status;
+        this->stick_log_since_     = now;
+        this->stick_log_received_  = 0;
+        this->stick_log_forwarded_ = 0;
+    }
+
+    this->stick_log_received_++;
+    if (forwarded)
+        this->stick_log_forwarded_++;
+
+    if (now - this->stick_log_since_ >= std::chrono::seconds(1))
+    {
+        std::cout << "[MANUAL_CONTROL] ultimo 1 s: " << this->stick_log_received_ << " recebidas, "
+                  << this->stick_log_forwarded_ << " enviadas ao drone | " << status << '\n';
+        this->stick_log_since_     = now;
+        this->stick_log_received_  = 0;
+        this->stick_log_forwarded_ = 0;
+    }
 }
 
 void ManualControlHandler::set_stick_scale_divider(float divider) noexcept
