@@ -168,6 +168,7 @@ void TelemetryPublisher::publish_heartbeat()
         case FlightMode::Mission:        px4_custom_mode = PX4FlightModes::PX4_CUSTOM_MODE_MISSION;          break; // Mission
         case FlightMode::ReturnToLaunch: px4_custom_mode = PX4FlightModes::PX4_CUSTOM_MODE_RETURN_TO_LAUNCH; break; // RTL
         case FlightMode::Land:           px4_custom_mode = PX4FlightModes::PX4_CUSTOM_MODE_LAND;             break; // Land
+        case FlightMode::Takeoff:        px4_custom_mode = PX4FlightModes::PX4_CUSTOM_MODE_TAKEOFF;          break; // Takeoff
         default:                         px4_custom_mode = PX4FlightModes::PX4_CUSTOM_MODE_HOLD;             break; // Hold
     }
 
