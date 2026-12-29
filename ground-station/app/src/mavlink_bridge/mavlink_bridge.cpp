@@ -161,7 +161,7 @@ bool MavlinkBridge::start()
 {
     // Action server setup
     this->action_server_.set_allowable_flight_modes(this->create_allowable_flight_modes_config());
-    this->action_server_.set_allow_takeoff(false); // todo: testar efeito do bool
+    this->action_server_.set_allow_takeoff(true); // todo: testar efeito do bool
     this->action_server_.set_armable(true, true);    
     this->action_server_.set_disarmable(true, true);  
     this->action_server_.set_flight_mode(FlightMode::Hold);
@@ -178,15 +178,6 @@ bool MavlinkBridge::start()
         std::cerr << "[MavlinkBridge] Failure to connect autopilot: " << conn << '\n'; ///! REMOVE IN RELEASE
         return false;
     }
-
-    // // Connect gimbal
-    // mavsdk::ConnectionResult gimbal_conn = this->gimbal_component_.add_any_connection(
-    // "udpout://" + this->ground_station_socket_.ip + ":" + this->ground_station_socket_.port);
-
-    // if (gimbal_conn != mavsdk::ConnectionResult::Success) {
-    //     std::cerr << "[MavlinkBridge] Failure to connect gimbal: " << gimbal_conn << '\n';
-    //     return false;
-    // }
 
     std::cout << "[MavlinkBridge] Successfully connected. Heartbeats being sent to the QGC...\n"; ///! REMOVE IN RELEASE
 
@@ -248,8 +239,6 @@ bool MavlinkBridge::start()
         }
     );
 
-
-
     this->storage_info_handle_ = this->camera_server_.subscribe_storage_information(
         [this](int32_t /*storage_id*/) {
             mavsdk::CameraServer::StorageInformation s{};
@@ -264,7 +253,6 @@ bool MavlinkBridge::start()
                 std::cerr << "[MavlinkBridge] respond_storage_information failed: " << res << '\n';
         }
     );
-
 
     camera_server_.subscribe_take_photo([this](int32_t index) {
         // chamar WildBridge HTTP aqui
