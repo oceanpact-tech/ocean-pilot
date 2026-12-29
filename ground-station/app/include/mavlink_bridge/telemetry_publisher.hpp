@@ -162,6 +162,9 @@ private:
     /// @brief Publish position, home, and attitude telemetry to MAVLink.
     void publish_telemetry();
 
+    /// @brief Sends HOME_POSITION directly, because MAVSDK publish_home() scales the altitude by 1e-3 instead of 1e3.
+    void publish_home();
+
     /// @brief Updates armed state and flight mode in the MAVLink Heartbeat.
     void publish_heartbeat();
 

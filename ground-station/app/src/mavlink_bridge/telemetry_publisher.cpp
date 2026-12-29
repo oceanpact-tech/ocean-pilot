@@ -17,6 +17,7 @@
 
 #include "mavlink_bridge/telemetry_publisher.hpp"
 
+#include <cmath>
 #include <string>
 
 // Composed modules
@@ -137,9 +138,7 @@ void TelemetryPublisher::prepare_mavlink_telemetry()
 
 void TelemetryPublisher::publish_telemetry()
 {
-    this->telemetry_server_.publish_home(
-        this->home_location_buffer_
-    );
+    this->publish_home();
 
     this->telemetry_server_.publish_position(
         this->position_buffer_,
@@ -151,6 +150,20 @@ void TelemetryPublisher::publish_telemetry()
         this->attitude_buffer_,
         this->angular_velocity_buffer_ // MISSING CONVERTION
     );
+}
+
+void TelemetryPublisher::publish_home()
+{
+    // The GCS adds this altitude to the relative one to build AMSL targets (e.g. change altitude).
+    mavsdk::MavlinkDirectServer::MavlinkMessage msg;
+    msg.message_name = "HOME_POSITION";
+    msg.fields_json = R"({
+        "latitude": )"  + std::to_string(std::lround(this->raw_home_location_buffer_.latitude  * 1e7)) + R"(,
+        "longitude": )" + std::to_string(std::lround(this->raw_home_location_buffer_.longitude * 1e7)) + R"(,
+        "altitude": )"  + std::to_string(std::lround(this->raw_home_altitude_buffer_ * 1e3)) + R"(
+    })";
+
+    this->mavlink_direct_server_.send_message(msg);
 }
 
 void TelemetryPublisher::publish_heartbeat()
