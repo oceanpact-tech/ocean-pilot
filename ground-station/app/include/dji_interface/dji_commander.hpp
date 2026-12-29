@@ -103,10 +103,10 @@ public:
 
     /**
      * @brief Go to altitude by position.
-     * @param on_complete Optional callback function to be executed after the request is processed.
+     * @param on_complete Optional callback executed with the HTTP success flag and the response body ("ALTITUDE_ACCEPTED seq=N ...").
      * @param altitude Relative altitude in meters.
      */
-    void go_to_altitude_by_position(float altitude, std::function<void(bool)> on_complete = nullptr);
+    void go_to_altitude_by_position(float altitude, std::function<void(bool, std::string)> on_complete = nullptr);
 
     /**
      * @brief Send DJI Native trajectory.

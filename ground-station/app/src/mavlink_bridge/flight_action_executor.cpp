@@ -51,6 +51,9 @@ using Policy   = ManeuverRunner::Policy;
 
 namespace
 {
+    /// @brief Lowest altitude above home accepted from the GCS. Lower targets mean a wrong altitude reference.
+    constexpr float MIN_TARGET_ALTITUDE_REL_M = 0.5f;
+
     /// @brief Maps an Outcome to the MAV_RESULT of the final ACK. Empty when no ACK must be sent (cancellation).
     std::optional<uint8_t> ack_for(Outcome outcome)
     {
@@ -224,9 +227,19 @@ void FlightActionExecutor::execute_change_altitude(float target_altitude_amsl)
                 return;
             }
 
-            this->send_command_ack(MavCmd::MAV_CMD_DO_REPOSITION, MavResult::IN_PROGRESS);
-
             const float target_altitude_rel = target_altitude_amsl - static_cast<float>(this->dji_.get_home_altitude());
+
+            // Refuse instead of clamping: clamping would make the drone descend to 1 m.
+            if (target_altitude_rel < MIN_TARGET_ALTITUDE_REL_M)
+            {
+                this->ground_station_logger_.send_message(
+                    MavSeverity::WARNING, std::format("Altitude refused: {:.1f} m from home", target_altitude_rel)
+                );
+                this->send_command_ack(MavCmd::MAV_CMD_DO_REPOSITION, MavResult::DENIED);
+                return;
+            }
+
+            this->send_command_ack(MavCmd::MAV_CMD_DO_REPOSITION, MavResult::IN_PROGRESS);
 
             const Outcome outcome = this->flight_primitives_.change_altitude(
                 scope, target_altitude_rel, stoken,

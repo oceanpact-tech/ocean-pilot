@@ -33,6 +33,9 @@
 #include "mavlink_bridge/telemetry_publisher.hpp"
 #include "mavlink_bridge/maneuver_runner.hpp"
 
+// Mavlink types
+#include "mavlink_bridge/custom_types/mav_severity.hpp"
+
 // Helpers
 #include "mavlink_bridge/utils/http_response_utils.hpp"
 
@@ -55,7 +58,6 @@ namespace
     };
 
     constexpr const char* STATUS_IDLE       = "IDLE";
-    constexpr const char* STATUS_HOVERING   = "HOVERING";
     constexpr const char* STATUS_NAVIGATING = "NAVIGATING";
 }
 
@@ -180,24 +182,53 @@ Outcome FlightPrimitives::change_altitude(Scope& scope, float altitude_rel_m, st
     if (const Outcome o = this->wait_virtual_stick(true, stoken, on_tick); o != Outcome::Done)
         return o;
 
-    const Outcome started = this->send_and_confirm_start(
-        [this, altitude_rel_m](std::function<void(bool)> cb) {
-            this->dji_.go_to_altitude_by_position(altitude_rel_m, std::move(cb));
-        },
-        STATUS_NAVIGATING, stoken, on_tick
-    );
-    if (started != Outcome::Done)
-        return started;
+    auto http = std::make_shared<HttpResult>();
+    this->dji_.go_to_altitude_by_position(altitude_rel_m, [http](bool success, std::string response) {
+        http->response = std::move(response);
+        http->success  = success;
+        http->done     = true;
+    });
 
-    const Outcome arrived = this->wait_until(
-        [this]() {
-            const auto status = this->dji_.get_drone_status();
-            return status == STATUS_IDLE || status == STATUS_HOVERING;
+    const Outcome answered = this->wait_until(
+        [http]() { return http->done.load(); },
+        this->timeouts_.start, stoken, on_tick
+    );
+    if (answered == Outcome::Timeout)
+        return Outcome::Failed;
+    if (answered != Outcome::Done)
+        return answered;
+    if (!http->success)
+        return Outcome::Failed;
+
+    // The app answers HTTP 200 even when it rejects the command: only an accepted one carries a sequence id.
+    const int sequence_id = extract_waypoint_seq(http->response);
+    if (sequence_id < 0)
+    {
+        this->ground_station_logger_.send_message(MavSeverity::WARNING, http->response);
+        return Outcome::Failed;
+    }
+
+    // Ends on arrival, or when the app leaves NAVIGATING without arriving. NAVIGATING itself is
+    // not required: a small change may finish between two telemetry samples.
+    const Outcome ended = this->wait_until(
+        [this, sequence_id]() {
+            return this->dji_.is_altitude_reached(sequence_id) ||
+                   (this->dji_.get_altitude_seq() == sequence_id && this->dji_.get_drone_status() != STATUS_NAVIGATING);
         },
         this->timeouts_.change_altitude, stoken, on_tick
     );
-    if (arrived != Outcome::Done)
-        return arrived;
+    if (ended != Outcome::Done)
+        return ended;
+
+    // The status and the reached flag may come in different telemetry samples.
+    const Outcome reached = this->wait_until(
+        [this, sequence_id]() { return this->dji_.is_altitude_reached(sequence_id); },
+        std::chrono::seconds(1), stoken, on_tick
+    );
+    if (reached == Outcome::Timeout)
+        return Outcome::Failed;
+    if (reached != Outcome::Done)
+        return reached;
 
     return this->dji_.is_armed() ? Outcome::Done : Outcome::Failed;
 }

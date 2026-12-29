@@ -52,7 +52,7 @@ void DJICommander::go_to_altitude(float altitude, std::function<void(bool)> on_c
     this->http_client_.post_async(std::string(endpoints::post::GO_TO_ALTITUDE), payload, on_complete);
 }
 
-void DJICommander::go_to_altitude_by_position(float altitude, std::function<void(bool)> on_complete) 
+void DJICommander::go_to_altitude_by_position(float altitude, std::function<void(bool, std::string)> on_complete) 
 {
     std::string payload = std::to_string(altitude);
     this->http_client_.post_async(std::string(endpoints::post::GO_TO_ALTITUDE_BY_POSITION), payload, on_complete);

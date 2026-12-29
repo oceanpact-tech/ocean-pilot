@@ -183,12 +183,12 @@ public:
     Outcome return_to_launch(Scope& scope, std::stop_token stoken, const TickFn& on_tick = {});
 
     /**
-     * @brief Changes altitude and waits until the drone is hovering.
+     * @brief Changes altitude and confirms the arrival with the sequence id returned by the app.
      * @param scope          Maneuver scope that receives Phase::Navigating.
      * @param altitude_rel_m Target altitude in meters, relative to home.
      * @param stoken         Cooperative cancellation token.
      * @param on_tick        Optional callback invoked while waiting.
-     * @return Failed if the drone is not armed or the request is rejected.
+     * @return Failed if the drone is not armed, the request is rejected or the drone stops before the target.
      */
     Outcome change_altitude(Scope& scope, float altitude_rel_m, std::stop_token stoken, const TickFn& on_tick = {});
 
