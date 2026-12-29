@@ -110,10 +110,15 @@ Outcome FlightPrimitives::takeoff(Scope& scope, std::stop_token stoken, const Ti
     if (started != Outcome::Done)
         return started;
 
-    return this->wait_until(
+    const Outcome finished = this->wait_until(
         [this]() { return this->dji_.get_drone_status() == STATUS_IDLE; },
         this->timeouts_.takeoff, stoken, on_tick
     );
+    if (finished != Outcome::Done)
+        return finished;
+
+    // The app also returns to IDLE when the takeoff fails: motors off means the drone never left the ground.
+    return this->dji_.is_armed() ? Outcome::Done : Outcome::Failed;
 }
 
 Outcome FlightPrimitives::land(Scope& scope, std::stop_token stoken, const TickFn& on_tick)
