@@ -160,7 +160,7 @@ public:
      * @param scope   Maneuver scope that receives Phase::Takeoff.
      * @param stoken  Cooperative cancellation token.
      * @param on_tick Optional callback invoked while waiting.
-     * @return Failed if the drone is not ready to take off or the request is rejected.
+     * @return Failed if the drone is not ready to take off, the request is rejected or the motors are off at the end.
      */
     Outcome takeoff(Scope& scope, std::stop_token stoken, const TickFn& on_tick = {});
 
